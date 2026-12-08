@@ -1,1 +1,51 @@
+name: Anlik Duyuru Takip
 
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: duyuru-takip-kilidi
+  cancel-in-progress: false
+
+jobs:
+  kontrol-et:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Gerekli kütüphaneleri yükle
+        run: pip install requests beautifulsoup4
+
+      - name: 1 dakikalık aralıklı kontrol döngüsü
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+
+          for i in 1 2 3 4 5; do
+            echo "--- Tur $i basladi ---"
+            git pull --rebase origin main || true
+            python takip.py --once || true
+            git add seen.json
+            if ! git diff --quiet || ! git diff --staged --quiet; then
+              git commit -m "seen.json guncellendi (tur $i)" || true
+              git push origin main || true
+            fi
+            if [ "$i" -lt 5 ]; then
+              sleep 60
+            fi
+          done
